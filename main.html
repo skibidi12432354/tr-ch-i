@@ -1,90 +1,473 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Nút Fullscreen góc phải dưới</title>
-  <style>
-    body {
-      font-family: Arial, sans-serif;
-      margin: 0;
-      height: 100vh;
-      background-color: #f4f4f9;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-    }
-    #fs-btn {
-      position: fixed;
-      bottom: 20px;
-      right: 20px;
-      width: 44px;
-      height: 44px;
-      border-radius: 50%;
-      border: none;
-      background-color: rgba(0, 0, 0, 0.7);
-      color: #fff;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      cursor: pointer;
-      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
-      transition: transform 0.2s, background-color 0.2s;
-      z-index: 9999;
-    }
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Bài 3: Tìm hình thích hợp (Kéo thả)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        html, body {
+            font-family: 'Nunito', sans-serif;
+            background: linear-gradient(135deg, #e0f2fe 0%, #f0fdf4 100%);
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none; /* Hỗ trợ kéo thả cảm ứng không bị cuộn trang */
+            width: 100%;
+            height: 100%;
+            height: 100dvh; /* Tự động co vừa khít khi có/không có thanh địa chỉ trình duyệt */
+            margin: 0;
+            padding: 0;
+        }
+        
+        /* Hiệu ứng rung khi thả sai */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-8px); }
+            40%, 80% { transform: translateX(8px); }
+        }
+        .animate-shake {
+            animation: shake 0.4s ease-in-out;
+        }
 
-    #fs-btn:hover {
-      background-color: rgba(0, 0, 0, 0.9);
-      transform: scale(1.1);
-    }
+        /* Hiệu ứng nảy khi thả đúng */
+        @keyframes pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+            100% { transform: scale(1); }
+        }
+        .animate-pop {
+            animation: pop 0.4s ease-out forwards;
+        }
 
-    #fs-btn svg {
-      width: 22px;
-      height: 22px;
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 2;
-      stroke-linecap: round;
-      stroke-linejoin: round;
-    }
-  </style>
+        .cell-shadow {
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+        }
+
+        .option-card {
+            transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, opacity 0.2s ease;
+            box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08), 0 3px 0 #cbd5e1;
+            touch-action: none;
+        }
+        .option-card:hover:not(.disabled-card) {
+            box-shadow: 0 10px 22px rgba(14, 165, 233, 0.22), 0 4px 0 #38bdf8;
+            border-color: #38bdf8;
+        }
+        .option-card.dragging-source {
+            opacity: 0.35;
+            transform: scale(0.95);
+        }
+
+        /* Hiệu ứng nổi bật cho ô đích (?) khi kéo gần tới */
+        .drop-target-active {
+            border-color: #0284c7 !important;
+            background-color: #e0f2fe !important;
+            transform: scale(1.05);
+            box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.35);
+        }
+
+        /* Bản sao bay theo con trỏ/ngón tay khi kéo */
+        #drag-ghost {
+            position: fixed;
+            pointer-events: none;
+            z-index: 9999;
+            transform: translate(-50%, -50%) scale(1.08);
+            box-shadow: 0 20px 35px rgba(15, 23, 42, 0.25);
+            border: 4px solid #0284c7;
+            background: rgba(255, 255, 255, 0.96);
+            border-radius: 1.25rem;
+            display: none;
+            align-items: center;
+            justify-content: center;
+        }
+    </style>
 </head>
-<body>
-  <button id="fs-btn" onclick="toggleFullScreen()" title="Phóng to toàn màn hình">
-    <svg id="icon-expand" viewBox="0 0 24 24">
-      <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
-    </svg>
-    <svg id="icon-compress" viewBox="0 0 24 24" style="display: none;">
-      <path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"></path>
-    </svg>
-  </button>
+<body class="w-screen h-screen box-border p-2 sm:p-3 md:p-4 flex items-center justify-center overflow-hidden">
 
-  <script>
-    const btn = document.getElementById('fs-btn');
-    const iconExpand = document.getElementById('icon-expand');
-    const iconCompress = document.getElementById('icon-compress');
+    <!-- Khung chính luôn co vừa khít 100% chiều ngang & chiều cao màn hình -->
+    <div class="w-full h-full max-w-[1440px] flex flex-row items-stretch justify-center gap-2 sm:gap-4 md:gap-6 min-h-0 min-w-0">
+        
+        <!-- BÊN TRÁI: Ma trận 3x3 -->
+        <div class="h-full aspect-square max-w-[52%] flex items-center justify-center min-h-0 min-w-0 shrink-0">
+            <div id="matrix-grid" class="w-full h-full max-h-full aspect-square bg-white rounded-2xl sm:rounded-3xl p-2 sm:p-3 cell-shadow border-2 sm:border-4 border-sky-200 grid grid-cols-3 grid-rows-3 gap-1.5 sm:gap-2.5 box-border">
+                <!-- Render bằng JS -->
+            </div>
+        </div>
 
-    function toggleFullScreen() {
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch((err) => {
-          console.error(`Lỗi toàn màn hình: ${err.message}`);
-        });
-      } else {
-        document.exitFullscreen();
-      }
-    }
-    document.addEventListener('fullscreenchange', () => {
-      if (document.fullscreenElement) {
-        iconExpand.style.display = 'none';
-        iconCompress.style.display = 'block';
-        btn.title = 'Thoát toàn màn hình';
-      } else {
-        iconExpand.style.display = 'block';
-        iconCompress.style.display = 'none';
-        btn.title = 'Phóng to toàn màn hình';
-      }
-    });
-  </script>
+        <!-- BÊN PHẢI: 4 Đáp án kéo thả + Thanh thông báo gọn gàng -->
+        <div class="flex-1 h-full flex flex-col justify-between items-stretch gap-2 sm:gap-3 min-h-0 min-w-0">
+            
+            <!-- Lưới 2x2 chiếm tối đa không gian còn lại, không bao giờ tràn viền -->
+            <div id="options-grid" class="flex-1 grid grid-cols-2 grid-rows-2 gap-2 sm:gap-3 min-h-0 min-w-0">
+                <!-- Render bằng JS -->
+            </div>
 
+            <!-- Thanh thông báo gọn gàng, chữ tự co giãn không bị cắt -->
+            <div class="shrink-0 h-11 sm:h-14 md:h-16 w-full flex items-center justify-between gap-2 px-3 sm:px-4 bg-white/90 backdrop-blur rounded-xl sm:rounded-2xl border-2 border-slate-200 shadow-sm box-border">
+                <div id="feedback-text" class="text-sm sm:text-lg md:text-2xl font-extrabold text-slate-600 truncate">
+                    Kéo đáp án thả vào ô <span class="text-sky-600">?</span>
+                </div>
+                <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <button id="fullscreen-btn" onclick="toggleFullscreen()" title="Toàn màn hình" class="shrink-0 p-1.5 sm:p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg sm:rounded-xl border border-slate-300 transition active:scale-95 flex items-center justify-center">
+                        <svg id="fs-icon" class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path>
+                        </svg>
+                    </button>
+                    <button id="reset-btn" onclick="resetGame()" class="hidden shrink-0 px-3 sm:px-5 py-1.5 sm:py-2 bg-sky-500 hover:bg-sky-600 text-white text-xs sm:text-base md:text-lg font-bold rounded-lg sm:rounded-xl shadow transition active:scale-95 whitespace-nowrap">
+                        Làm lại
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Phần tử ảo đi theo tay/chuột khi kéo -->
+    <div id="drag-ghost"></div>
+
+    <script>
+        /**
+         * Hàm tạo SVG người que rõ nét
+         */
+        function createStickFigureSVG(head, arms, legs, sizeClass = "w-full h-full") {
+            const strokeColor = "#0f766e";
+            const sw = "7";
+
+            let headSVG = '';
+            if (head === 'circle') {
+                headSVG = `<circle cx="50" cy="24" r="14" fill="none" stroke="${strokeColor}" stroke-width="${sw}"/>`;
+            } else if (head === 'diamond') {
+                headSVG = `<polygon points="50,8 65,24 50,40 35,24" fill="none" stroke="${strokeColor}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+            } else if (head === 'trap') {
+                headSVG = `<polygon points="33,12 67,12 59,36 41,36" fill="none" stroke="${strokeColor}" stroke-width="${sw}" stroke-linejoin="round"/>`;
+            }
+
+            let armsSVG = '';
+            if (arms === 'straight') {
+                armsSVG = `<line x1="22" y1="54" x2="78" y2="54" stroke="${strokeColor}" stroke-width="${sw}" stroke-linecap="round"/>`;
+            } else if (arms === 'up') {
+                armsSVG = `<polyline points="22,42 50,56 78,42" fill="none" stroke="${strokeColor}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`;
+            } else if (arms === 'down') {
+                armsSVG = `<polyline points="22,68 50,52 78,68" fill="none" stroke="${strokeColor}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`;
+            }
+
+            let legsSVG = '';
+            if (legs === 'straight') {
+                legsSVG = `
+                    <line x1="50" y1="74" x2="36" y2="92" stroke="${strokeColor}" stroke-width="${sw}" stroke-linecap="round"/>
+                    <line x1="50" y1="74" x2="64" y2="92" stroke="${strokeColor}" stroke-width="${sw}" stroke-linecap="round"/>
+                    <line x1="30" y1="92" x2="40" y2="92" stroke="${strokeColor}" stroke-width="${sw}" stroke-linecap="round"/>
+                    <line x1="60" y1="92" x2="70" y2="92" stroke="${strokeColor}" stroke-width="${sw}" stroke-linecap="round"/>
+                `;
+            } else if (legs === 'open') {
+                legsSVG = `<polyline points="28,90 50,72 72,90" fill="none" stroke="${strokeColor}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`;
+            } else if (legs === 'flat') {
+                legsSVG = `
+                    <polyline points="32,74 32,90" fill="none" stroke="${strokeColor}" stroke-width="${sw}" stroke-linecap="round"/>
+                    <polyline points="68,74 68,90" fill="none" stroke="${strokeColor}" stroke-width="${sw}" stroke-linecap="round"/>
+                    <line x1="32" y1="74" x2="68" y2="74" stroke="${strokeColor}" stroke-width="${sw}" stroke-linecap="round"/>
+                `;
+            }
+
+            const bodySVG = `<line x1="50" y1="${head === 'diamond' ? 40 : (head === 'trap' ? 36 : 38)}" x2="50" y2="74" stroke="${strokeColor}" stroke-width="${sw}" stroke-linecap="round"/>`;
+
+            return `
+                <svg viewBox="0 0 100 100" class="${sizeClass}" xmlns="http://www.w3.org/2000/svg">
+                    ${headSVG}
+                    ${bodySVG}
+                    ${armsSVG}
+                    ${legsSVG}
+                </svg>
+            `;
+        }
+
+        const matrixData = [
+            { head: 'circle', arms: 'straight', legs: 'flat' },
+            { head: 'diamond', arms: 'straight', legs: 'straight' },
+            { head: 'trap', arms: 'up', legs: 'open' },
+
+            { head: 'diamond', arms: 'up', legs: 'open' },
+            { head: 'trap', arms: 'straight', legs: 'flat' },
+            { head: 'circle', arms: 'straight', legs: 'straight' },
+
+            { head: 'trap', arms: 'straight', legs: 'straight' },
+            { head: 'circle', arms: 'up', legs: 'open' },
+            null
+        ];
+
+        const optionsData = [
+            { id: 'A', head: 'trap', arms: 'up', legs: 'open', isCorrect: false },
+            { id: 'B', head: 'diamond', arms: 'straight', legs: 'flat', isCorrect: true },
+            { id: 'C', head: 'circle', arms: 'straight', legs: 'flat', isCorrect: false },
+            { id: 'D', head: 'circle', arms: 'up', legs: 'open', isCorrect: false }
+        ];
+
+        let isAnswered = false;
+        let disabledOptions = new Set();
+
+        // Trạng thái kéo thả (hoạt động mượt trên cả chuột & màn hình cảm ứng)
+        let activeDrag = null;
+        const ghostEl = document.getElementById('drag-ghost');
+
+        function playSound(type) {
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+
+                if (type === 'correct') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+                    osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.1);
+                    osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.2);
+                    gain.gain.setValueAtTime(0.3, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
+                    osc.start(ctx.currentTime);
+                    osc.stop(ctx.currentTime + 0.5);
+                } else {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(220, ctx.currentTime);
+                    osc.frequency.setValueAtTime(175, ctx.currentTime + 0.15);
+                    gain.gain.setValueAtTime(0.2, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.35);
+                    osc.start(ctx.currentTime);
+                    osc.stop(ctx.currentTime + 0.35);
+                }
+            } catch (e) {}
+        }
+
+        function renderMatrix(solvedFigure = null) {
+            const container = document.getElementById('matrix-grid');
+            container.innerHTML = '';
+
+            matrixData.forEach((item) => {
+                const cell = document.createElement('div');
+                cell.className = "w-full h-full min-h-0 min-w-0 rounded-xl sm:rounded-2xl border-2 border-slate-200 flex items-center justify-center p-1 sm:p-2 transition-all duration-200 box-border";
+
+                if (item !== null) {
+                    cell.classList.add('bg-slate-50/70');
+                    cell.innerHTML = createStickFigureSVG(item.head, item.arms, item.legs, "w-[90%] h-[90%]");
+                } else {
+                    cell.id = "drop-zone";
+                    if (solvedFigure) {
+                        cell.className = "w-full h-full min-h-0 min-w-0 rounded-xl sm:rounded-2xl border-4 border-emerald-500 bg-emerald-50 flex items-center justify-center p-1 sm:p-2 animate-pop box-border";
+                        cell.innerHTML = createStickFigureSVG(solvedFigure.head, solvedFigure.arms, solvedFigure.legs, "w-[92%] h-[92%]");
+                    } else {
+                        cell.classList.add('bg-sky-50', 'border-sky-400', 'border-dashed', 'border-3');
+                        cell.innerHTML = `<span class="text-4xl sm:text-6xl md:text-7xl font-black text-sky-500 animate-pulse">?</span>`;
+                    }
+                }
+                container.appendChild(cell);
+            });
+        }
+
+        function renderOptions() {
+            const container = document.getElementById('options-grid');
+            container.innerHTML = '';
+
+            optionsData.forEach(opt => {
+                const card = document.createElement('div');
+                card.id = `opt-${opt.id}`;
+                card.className = "option-card relative w-full h-full min-h-0 min-w-0 bg-white rounded-2xl sm:rounded-3xl border-2 sm:border-4 border-slate-200 flex items-center justify-center p-2 cursor-grab active:cursor-grabbing overflow-hidden box-border";
+
+                card.innerHTML = `
+                    <span class="absolute top-1.5 left-2.5 sm:top-2 sm:left-3.5 text-xl sm:text-3xl md:text-4xl font-black text-sky-600 pointer-events-none">${opt.id}</span>
+                    <div class="w-[75%] h-[88%] ml-4 sm:ml-6 flex items-center justify-center pointer-events-none">
+                        ${createStickFigureSVG(opt.head, opt.arms, opt.legs, "w-full h-full")}
+                    </div>
+                `;
+
+                // Gắn sự kiện Pointer (tự động hỗ trợ cả chuột máy tính, màn hình tương tác và cảm ứng điện thoại)
+                card.addEventListener('pointerdown', (e) => startDrag(e, opt, card));
+                container.appendChild(card);
+            });
+        }
+
+        function startDrag(e, opt, cardEl) {
+            if (isAnswered || disabledOptions.has(opt.id)) return;
+            e.preventDefault();
+
+            const rect = cardEl.getBoundingClientRect();
+            activeDrag = { opt, cardEl };
+
+            // Tạo bản sao bay theo ngón tay/chuột
+            const size = Math.min(rect.width, rect.height, 140);
+            ghostEl.style.width = `${size}px`;
+            ghostEl.style.height = `${size}px`;
+            ghostEl.innerHTML = createStickFigureSVG(opt.head, opt.arms, opt.legs, "w-[86%] h-[86%]");
+            ghostEl.style.left = `${e.clientX}px`;
+            ghostEl.style.top = `${e.clientY}px`;
+            ghostEl.style.display = 'flex';
+
+            cardEl.classList.add('dragging-source');
+
+            window.addEventListener('pointermove', onDragMove);
+            window.addEventListener('pointerup', onDragEnd);
+            window.addEventListener('pointercancel', onDragEnd);
+        }
+
+        function isInsideDropZone(x, y) {
+            const dropZone = document.getElementById('drop-zone');
+            if (!dropZone) return false;
+            const rect = dropZone.getBoundingClientRect();
+            // Mở rộng nhẹ vùng nhận diện thả để học sinh dễ thao tác hơn
+            const pad = 20;
+            return x >= rect.left - pad && x <= rect.right + pad && y >= rect.top - pad && y <= rect.bottom + pad;
+        }
+
+        function onDragMove(e) {
+            if (!activeDrag) return;
+            e.preventDefault();
+            ghostEl.style.left = `${e.clientX}px`;
+            ghostEl.style.top = `${e.clientY}px`;
+
+            const dropZone = document.getElementById('drop-zone');
+            if (dropZone) {
+                if (isInsideDropZone(e.clientX, e.clientY)) {
+                    dropZone.classList.add('drop-target-active');
+                } else {
+                    dropZone.classList.remove('drop-target-active');
+                }
+            }
+        }
+
+        function onDragEnd(e) {
+            if (!activeDrag) return;
+            const { opt, cardEl } = activeDrag;
+            activeDrag = null;
+
+            ghostEl.style.display = 'none';
+            cardEl.classList.remove('dragging-source');
+
+            const dropZone = document.getElementById('drop-zone');
+            if (dropZone) dropZone.classList.remove('drop-target-active');
+
+            window.removeEventListener('pointermove', onDragMove);
+            window.removeEventListener('pointerup', onDragEnd);
+            window.removeEventListener('pointercancel', onDragEnd);
+
+            // Kiểm tra nếu thả vào ô ?
+            if (isInsideDropZone(e.clientX, e.clientY)) {
+                checkAnswer(opt, cardEl);
+            }
+        }
+
+        function checkAnswer(opt, cardEl) {
+            const feedback = document.getElementById('feedback-text');
+            const resetBtn = document.getElementById('reset-btn');
+
+            if (opt.isCorrect) {
+                isAnswered = true;
+                playSound('correct');
+
+                cardEl.classList.remove('border-slate-200');
+                cardEl.classList.add('border-emerald-500', 'bg-emerald-50', 'animate-pop', 'disabled-card');
+                cardEl.querySelector('span').classList.replace('text-sky-600', 'text-emerald-600');
+
+                optionsData.forEach(o => {
+                    if (o.id !== opt.id) {
+                        const other = document.getElementById(`opt-${o.id}`);
+                        other.classList.add('opacity-35', 'disabled-card');
+                    }
+                });
+
+                renderMatrix(opt);
+
+                feedback.innerHTML = `<span class="text-emerald-600">Chính xác! Đáp án ${opt.id}</span>`;
+                resetBtn.classList.remove('hidden');
+            } else {
+                playSound('wrong');
+                disabledOptions.add(opt.id);
+
+                cardEl.classList.remove('border-slate-200');
+                cardEl.classList.add('border-rose-500', 'bg-rose-50', 'animate-shake', 'disabled-card');
+                cardEl.querySelector('span').classList.replace('text-sky-600', 'text-rose-600');
+
+                const dropZone = document.getElementById('drop-zone');
+                if (dropZone) {
+                    dropZone.classList.add('animate-shake');
+                    setTimeout(() => dropZone.classList.remove('animate-shake'), 400);
+                }
+
+                feedback.innerHTML = `<span class="text-rose-600">Chưa đúng! Thử kéo hình khác nhé!</span>`;
+
+                setTimeout(() => {
+                    cardEl.classList.remove('animate-shake');
+                    cardEl.classList.add('opacity-45');
+                }, 400);
+            }
+        }
+
+        function resetGame() {
+            isAnswered = false;
+            disabledOptions.clear();
+            document.getElementById('feedback-text').innerHTML = `Kéo đáp án thả vào ô <span class="text-sky-600">?</span>`;
+            document.getElementById('reset-btn').classList.add('hidden');
+            renderMatrix();
+            renderOptions();
+        }
+
+        // Bật/tắt chế độ toàn màn hình (ẩn thanh địa chỉ trình duyệt)
+        function toggleFullscreen() {
+            const doc = document;
+            const docEl = document.documentElement;
+            const isFs = doc.fullscreenElement || doc.webkitFullscreenElement || doc.mozFullScreenElement || doc.msFullscreenElement;
+            const feedback = document.getElementById('feedback-text');
+
+            if (!isFs) {
+                const requestFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen || docEl.mozRequestFullScreen || docEl.msRequestFullscreen;
+                if (requestFs) {
+                    const result = requestFs.call(docEl);
+                    if (result && typeof result.catch === 'function') {
+                        result.catch(() => {
+                            if (!isAnswered) {
+                                feedback.innerHTML = `<span class="text-amber-600 text-xs sm:text-base">Trình duyệt chặn phóng to. Hãy mở bằng Chrome hoặc nhấn F11!</span>`;
+                            }
+                        });
+                    }
+                } else {
+                    // Trường hợp iPhone/iPad (Safari không hỗ trợ Fullscreen API)
+                    if (!isAnswered) {
+                        feedback.innerHTML = `<span class="text-amber-600 text-xs sm:text-base">Trên iPhone: bấm Chia sẻ &gt; Thêm vào MH chính để full màn!</span>`;
+                    }
+                }
+            } else {
+                const exitFs = doc.exitFullscreen || doc.webkitExitFullscreen || doc.mozCancelFullScreen || doc.msExitFullscreen;
+                if (exitFs) {
+                    const result = exitFs.call(doc);
+                    if (result && typeof result.catch === 'function') {
+                        result.catch(() => {});
+                    }
+                }
+            }
+        }
+
+        // Cập nhật biểu tượng khi trạng thái toàn màn hình thay đổi
+        function updateFullscreenIcon() {
+            const icon = document.getElementById('fs-icon');
+            if (!icon) return;
+            const isFs = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+            if (isFs) {
+                // Biểu tượng thu nhỏ
+                icon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" d="M9 9V4.5M9 9H4.5M9 9L3.75 3.75M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 9h4.5M15 9V4.5M15 9l5.25-5.25M15 15h4.5M15 15v4.5m0-4.5l5.25 5.25"></path>`;
+            } else {
+                // Biểu tượng phóng to
+                icon.innerHTML = `<path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"></path>`;
+            }
+        }
+
+        document.addEventListener('fullscreenchange', updateFullscreenIcon);
+        document.addEventListener('webkitfullscreenchange', updateFullscreenIcon);
+        document.addEventListener('mozfullscreenchange', updateFullscreenIcon);
+        document.addEventListener('MSFullscreenChange', updateFullscreenIcon);
+
+        window.onload = function() {
+            renderMatrix();
+            renderOptions();
+        };
+    </script>
 </body>
 </html>
